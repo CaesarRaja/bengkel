@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { UserPayload } from "@/lib/auth";
+import {
+  IconDashboard,
+  IconUser,
+  IconUsers,
+  IconCar,
+  IconWrench,
+  IconGear,
+  IconClipboard,
+  IconCreditCard,
+  IconCalendar,
+  IconLogOut,
+} from "@/lib/components/icons";
+
+const menuItems = {
+  admin: [
+    { label: "Dashboard", href: "/dashboard", icon: IconDashboard },
+    { label: "Users", href: "/dashboard/users", icon: IconUser },
+    { label: "Customers", href: "/dashboard/customers", icon: IconUsers },
+    { label: "Vehicles", href: "/dashboard/vehicles", icon: IconCar },
+    { label: "Services", href: "/dashboard/services", icon: IconWrench },
+    { label: "Spare Parts", href: "/dashboard/spare-parts", icon: IconGear },
+    { label: "Work Orders", href: "/dashboard/work-orders", icon: IconClipboard },
+    { label: "Transactions", href: "/dashboard/transactions", icon: IconCreditCard },
+    { label: "Bookings", href: "/dashboard/bookings", icon: IconCalendar },
+  ],
+  kasir: [
+    { label: "Dashboard", href: "/dashboard", icon: IconDashboard },
+    { label: "Customers", href: "/dashboard/customers", icon: IconUsers },
+    { label: "Vehicles", href: "/dashboard/vehicles", icon: IconCar },
+    { label: "Work Orders", href: "/dashboard/work-orders", icon: IconClipboard },
+    { label: "Transactions", href: "/dashboard/transactions", icon: IconCreditCard },
+  ],
+  mekanik: [
+    { label: "Dashboard", href: "/dashboard", icon: IconDashboard },
+    { label: "Work Orders", href: "/dashboard/work-orders", icon: IconClipboard },
+  ],
+  customer: [],
+};
+
+export default function Sidebar({
+  session,
+  logoutAction,
+}: {
+  session: UserPayload;
+  logoutAction: () => Promise<void>;
+}) {
+  const pathname = usePathname();
+  const items = menuItems[session.role] || [];
+
+  return (
+    <aside className="fixed left-0 top-0 bottom-0 w-64 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col">
+      <div className="h-16 flex items-center px-6 border-b border-zinc-200 dark:border-zinc-800">
+        <Link href="/dashboard" className="text-lg font-bold tracking-tight flex items-center gap-2">
+          <IconGear />
+          BengkelKu
+        </Link>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-0.5">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname === item.href;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+                isActive
+                  ? "bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 shadow-sm"
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+              }`}
+            >
+              <span className={`shrink-0 ${isActive ? "text-orange-500" : "text-zinc-400 dark:text-zinc-500"}`}>
+                <Icon />
+              </span>
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-zinc-200 dark:border-zinc-800 p-4">
+        <div className="mb-3 text-xs">
+          <div className="font-medium text-zinc-700 dark:text-zinc-300 truncate">
+            {session.nama}
+          </div>
+          <div className="text-zinc-400 dark:text-zinc-500 capitalize mt-0.5">
+            {session.role}
+          </div>
+        </div>
+        <form action={logoutAction}>
+          <button
+            type="submit"
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all"
+          >
+            <IconLogOut />
+            Logout
+          </button>
+        </form>
+      </div>
+    </aside>
+  );
+}
