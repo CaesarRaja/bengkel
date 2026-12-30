@@ -12,3 +12,12 @@ const pool = mysql.createPool({
 });
 
 export default pool;
+
+/** Cast hasil query (RowDataPacket[]) ke tipe baris yang spesifik. */
+export function rowsOf<T>(rows: unknown): T[] {
+  return rows as T[];
+}
+
+export function rowOf<T>(rows: unknown): T | undefined {
+  return (rows as T[])[0];
+}

@@ -1,22 +1,27 @@
-import { getCustomerVehicles, getCustomerWorkOrders, getCustomerBookings, getCustomerProfile, getAvailableServices, updateCustomerProfile, createCustomerWorkOrder, createCustomerVehicle } from "@/lib/actions/customer";
+import { getCustomerVehicles, getCustomerWorkOrders, getCustomerBookings, getCustomerProfile, getAvailableServices, updateCustomerProfile, createCustomerWorkOrder, createCustomerVehicle, approveCustomerWorkOrder } from "@/lib/actions/customer";
+import { getNotifications } from "@/lib/actions/notifications";
+import Link from "next/link";
 import { Badge } from "@/lib/components/table";
+import { NotificationList } from "@/lib/components/notifications";
+import { SubmitButton } from "@/lib/components/form";
 import { IconCar, IconClipboard, IconWrench, IconCalendar, IconCheck, IconUser } from "@/lib/components/icons";
 import BookingForm from "./booking-form";
 import { Toast } from "@/lib/components/toast";
 
 export default async function CustomerPage(props: {
-  searchParams?: Promise<{ modal?: string; success?: string }>;
+  searchParams?: Promise<{ modal?: string; success?: string; error?: string }>;
 }) {
   const searchParams = await props.searchParams;
-  const [vehicles, workOrders, bookings, profile, services] = await Promise.all([
+  const [vehicles, workOrders, bookings, profile, services, notifications] = await Promise.all([
     getCustomerVehicles(),
     getCustomerWorkOrders(),
     getCustomerBookings(),
     getCustomerProfile(),
     getAvailableServices(),
+    getNotifications(),
   ]);
 
-  const activeWo = workOrders.filter((wo: any) => wo.status === "pending" || wo.status === "dikerjakan");
+  const activeWo = workOrders.filter((wo) => wo.status === "pending" || wo.status === "dikerjakan");
 
   return (
     <div>
@@ -38,6 +43,11 @@ export default async function CustomerPage(props: {
       </div>
 
       {searchParams?.success && <Toast message={searchParams.success} />}
+      {searchParams?.error && (
+        <div className="mt-4 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+          {searchParams.error}
+        </div>
+      )}
 
       <div className="grid sm:grid-cols-3 gap-5 my-8">
         <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 transition-shadow hover:shadow-sm">
@@ -55,6 +65,10 @@ export default async function CustomerPage(props: {
           <p className="text-2xl font-bold text-green-600 dark:text-green-400">{workOrders.length}</p>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">Total Servis</p>
         </div>
+      </div>
+
+      <div className="mb-8">
+        <NotificationList notifications={notifications} limit={10} />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-8 mb-8">
@@ -100,7 +114,7 @@ export default async function CustomerPage(props: {
             </div>
           ) : (
             <div className="space-y-3">
-              {activeWo.map((wo: any) => (
+              {activeWo.map((wo) => (
                 <div key={wo.id} className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-4">
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-mono text-xs font-medium text-zinc-500">{wo.no_wo}</span>
@@ -109,6 +123,20 @@ export default async function CustomerPage(props: {
                   <p className="text-sm font-medium">{wo.merek} {wo.model}</p>
                   <p className="text-xs text-zinc-400 mt-0.5">{wo.no_polisi}</p>
                   <p className="text-xs text-zinc-400 mt-1">{new Date(wo.tgl_masuk).toLocaleString("id-ID")}</p>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    {wo.customer_approved ? (
+                      <span className="text-xs font-medium text-green-600 dark:text-green-400">Pengerjaan disetujui</span>
+                    ) : (
+                      <form action={approveCustomerWorkOrder.bind(null, wo.id)}>
+                        <SubmitButton
+                          pendingText="Memproses..."
+                          className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-orange-700 transition-colors disabled:opacity-60"
+                        >
+                          Setujui Pengerjaan
+                        </SubmitButton>
+                      </form>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -139,7 +167,7 @@ export default async function CustomerPage(props: {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {workOrders.map((wo: any) => (
+                {workOrders.map((wo) => (
                   <tr key={wo.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors">
                     <td className="py-3 px-6 font-mono text-xs">{wo.no_wo}</td>
                     <td className="py-3 px-6"><span className="font-medium">{wo.merek} {wo.model}</span><span className="text-zinc-400 ml-1.5">{wo.no_polisi}</span></td>
@@ -170,7 +198,7 @@ export default async function CustomerPage(props: {
             </div>
           ) : (
             <div className="space-y-3">
-              {vehicles.map((v: any) => (
+              {vehicles.map((v) => (
                 <div key={v.id} className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-4 hover:shadow-sm transition-shadow">
                   <p className="font-medium">{v.merek} {v.model}</p>
                   <p className="text-sm text-zinc-500 mt-1">{v.no_polisi}{v.tahun ? <span className="text-zinc-300 dark:text-zinc-600 mx-1.5">|</span> : null}{v.tahun || null}{v.warna ? <span className="text-zinc-300 dark:text-zinc-600 mx-1.5">|</span> : null}{v.warna || null}</p>
@@ -192,7 +220,7 @@ export default async function CustomerPage(props: {
             </div>
           ) : (
             <div className="space-y-3">
-              {bookings.map((b: any) => (
+              {bookings.map((b) => (
                 <div key={b.id} className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-4">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-medium text-zinc-500">{new Date(b.tgl_booking).toLocaleString("id-ID")}</span>
@@ -213,8 +241,13 @@ export default async function CustomerPage(props: {
           <div className="w-full max-w-md rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-lg text-zinc-900 dark:text-zinc-100">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-base font-semibold">Edit Profil</h3>
-              <a href="/customer" className="text-zinc-400 hover:text-zinc-600 text-lg leading-none">&times;</a>
+              <Link href="/customer" className="text-zinc-400 hover:text-zinc-600 text-lg leading-none">&times;</Link>
             </div>
+            {searchParams?.error && (
+              <div role="alert" className="mb-4 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+                {searchParams.error}
+              </div>
+            )}
             <form action={updateCustomerProfile} className="space-y-4">
               <div><label className="block text-sm font-medium mb-1">Nama</label><input name="nama" defaultValue={profile?.nama || ""} required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500" /></div>
               <div><label className="block text-sm font-medium mb-1">Email</label><input name="email" type="email" defaultValue={profile?.email || ""} required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500" /></div>
@@ -222,8 +255,8 @@ export default async function CustomerPage(props: {
               <div><label className="block text-sm font-medium mb-1">Alamat</label><textarea name="alamat" rows={2} defaultValue={profile?.alamat || ""} className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 resize-none" /></div>
               <div><label className="block text-sm font-medium mb-1">Password Baru <span className="text-zinc-400 font-normal">(kosongkan jika tidak diganti)</span></label><input name="password" type="password" className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500" /></div>
               <div className="flex gap-3 pt-1">
-                <button type="submit" className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 transition-colors">Simpan</button>
-                <a href="/customer" className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors text-center">Batal</a>
+                <SubmitButton pendingText="Menyimpan..." className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 transition-colors disabled:opacity-60">Simpan</SubmitButton>
+                <Link href="/customer" className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors text-center">Batal</Link>
               </div>
             </form>
           </div>
@@ -236,8 +269,13 @@ export default async function CustomerPage(props: {
           <div className="w-full max-w-md rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-lg text-zinc-900 dark:text-zinc-100">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-base font-semibold">Tambah Kendaraan</h3>
-              <a href="/customer" className="text-zinc-400 hover:text-zinc-600 text-lg leading-none">&times;</a>
+              <Link href="/customer" className="text-zinc-400 hover:text-zinc-600 text-lg leading-none">&times;</Link>
             </div>
+            {searchParams?.error && (
+              <div role="alert" className="mb-4 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+                {searchParams.error}
+              </div>
+            )}
             <form action={createCustomerVehicle} className="space-y-4">
               <div><label className="block text-sm font-medium mb-1">No Polisi</label><input name="no_polisi" required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500" /></div>
               <div><label className="block text-sm font-medium mb-1">Merek</label><input name="merek" required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500" /></div>
@@ -245,8 +283,8 @@ export default async function CustomerPage(props: {
               <div><label className="block text-sm font-medium mb-1">Tahun</label><input name="tahun" type="number" className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500" /></div>
               <div><label className="block text-sm font-medium mb-1">Warna</label><input name="warna" className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500" /></div>
               <div className="flex gap-3 pt-1">
-                <button type="submit" className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 transition-colors">Simpan</button>
-                <a href="/customer" className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors text-center">Batal</a>
+                <SubmitButton pendingText="Menyimpan..." className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 transition-colors disabled:opacity-60">Simpan</SubmitButton>
+                <Link href="/customer" className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors text-center">Batal</Link>
               </div>
             </form>
           </div>
@@ -259,15 +297,20 @@ export default async function CustomerPage(props: {
           <div className="w-full max-w-md rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-lg text-zinc-900 dark:text-zinc-100">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-base font-semibold">Pesan Service</h3>
-              <a href="/customer" className="text-zinc-400 hover:text-zinc-600 text-lg leading-none">&times;</a>
+              <Link href="/customer" className="text-zinc-400 hover:text-zinc-600 text-lg leading-none">&times;</Link>
             </div>
+            {searchParams?.error && (
+              <div role="alert" className="mb-4 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+                {searchParams.error}
+              </div>
+            )}
             <form action={createCustomerWorkOrder} className="space-y-4">
-              <div><label className="block text-sm font-medium mb-1">Kendaraan</label><select name="vehicle_id" required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"><option value="">Pilih Kendaraan</option>{vehicles.map((v: any) => (<option key={v.id} value={v.id}>{v.no_polisi} - {v.merek} {v.model}</option>))}</select></div>
-              <div><label className="block text-sm font-medium mb-1">Layanan</label><select name="service_type_id" required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"><option value="">Pilih Layanan</option>{services.map((s: any) => (<option key={s.id} value={s.id}>{s.nama_layanan} — Rp {Number(s.harga_dasar).toLocaleString("id-ID")}</option>))}</select></div>
+              <div><label className="block text-sm font-medium mb-1">Kendaraan</label><select name="vehicle_id" required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"><option value="">Pilih Kendaraan</option>{vehicles.map((v) => (<option key={v.id} value={v.id}>{v.no_polisi} - {v.merek} {v.model}</option>))}</select></div>
+              <div><label className="block text-sm font-medium mb-1">Layanan</label><select name="service_type_id" required className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"><option value="">Pilih Layanan</option>{services.map((s) => (<option key={s.id} value={s.id}>{s.nama_layanan} — Rp {Number(s.harga_dasar).toLocaleString("id-ID")}</option>))}</select></div>
               <div><label className="block text-sm font-medium mb-1">Keluhan</label><textarea name="keluhan" rows={3} placeholder="Jelaskan masalah kendaraan Anda..." className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 resize-none" /></div>
               <div className="flex gap-3 pt-1">
-                <button type="submit" className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 transition-colors">Kirim Permintaan</button>
-                <a href="/customer" className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors text-center">Batal</a>
+                <SubmitButton pendingText="Mengirim..." className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 transition-colors disabled:opacity-60">Kirim Permintaan</SubmitButton>
+                <Link href="/customer" className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors text-center">Batal</Link>
               </div>
             </form>
           </div>

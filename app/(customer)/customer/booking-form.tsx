@@ -2,9 +2,11 @@
 
 import { useActionState } from "react";
 import { createCustomerBooking } from "@/lib/actions/customer";
+import { SubmitButton } from "@/lib/components/form";
+import type { VehicleRow } from "@/lib/types";
 
-export default function BookingForm({ vehicles }: { vehicles: any[] }) {
-  const [state, formAction, pending] = useActionState(createCustomerBooking, null);
+export default function BookingForm({ vehicles }: { vehicles: VehicleRow[] }) {
+  const [state, formAction] = useActionState(createCustomerBooking, null);
 
   if (state?.success) {
     return (
@@ -31,7 +33,7 @@ export default function BookingForm({ vehicles }: { vehicles: any[] }) {
         className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-sm outline-none transition-shadow focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
       >
         <option value="">Pilih Kendaraan</option>
-        {vehicles.map((v: any) => (
+        {vehicles.map((v) => (
           <option key={v.id} value={v.id}>
             {v.no_polisi} - {v.merek} {v.model}
           </option>
@@ -49,13 +51,12 @@ export default function BookingForm({ vehicles }: { vehicles: any[] }) {
         rows={3}
         className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-sm outline-none transition-shadow focus:border-orange-500 focus:ring-1 focus:ring-orange-500 resize-none"
       />
-      <button
-        type="submit"
-        disabled={pending}
+      <SubmitButton
+        pendingText="Memproses..."
         className="w-full rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-orange-700 transition-colors disabled:opacity-50"
       >
-        {pending ? "Memproses..." : "Booking Sekarang"}
-      </button>
+        Booking Sekarang
+      </SubmitButton>
     </form>
   );
 }

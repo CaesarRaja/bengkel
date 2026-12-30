@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { logout } from "@/lib/actions/auth";
 
 export default async function CustomerLayout({
@@ -8,7 +8,8 @@ export default async function CustomerLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
-  if (!session || session.role !== "customer") redirect("/login");
+  if (!session) redirect("/login");
+  if (session.role !== "customer") redirect("/dashboard");
 
   return (
     <div className="flex flex-col min-h-full">

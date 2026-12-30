@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed": "npx tsx database/seed.ts"
+    "test": "node --env-file-if-exists=.env.local --import tsx --test tests/*.test.ts",
+    "seed": "node --env-file-if-exists=.env.local --env-file-if-exists=.env --import tsx database/seed.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

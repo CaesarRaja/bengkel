@@ -2,18 +2,17 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verifyToken } from "@/lib/auth";
 
-const publicRoutes = ["/login", "/signup", "/"];
-const rolePrefixes: Record<string, string[]> = {
-  admin: ["/dashboard", "/users", "/services", "/spare-parts", "/customers", "/vehicles", "/work-orders", "/transactions", "/bookings", "/reports"],
-  kasir: ["/dashboard", "/customers", "/vehicles", "/work-orders", "/transactions"],
-  mekanik: ["/dashboard", "/work-orders"],
-  customer: ["/", "/customer"],
-};
+const publicRoutes = new Set(["/", "/login", "/signup"]);
 
+/**
+ * Proxy hanya melakukan pengecekan autentikasi (optimistic check).
+ * Otorisasi berbasis role dilakukan di server (layout, halaman, dan
+ * server action) menggunakan sesi yang diverifikasi ulang ke database.
+ */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (publicRoutes.includes(pathname)) {
+  if (publicRoutes.has(pathname)) {
     return NextResponse.next();
   }
 
@@ -29,15 +28,11 @@ export async function proxy(request: NextRequest) {
     return res;
   }
 
-  const allowed = rolePrefixes[payload.role] || [];
-  const canAccess = allowed.some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
-  if (!canAccess) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
-
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|json|webmanifest)$).*)",
+  ],
 };

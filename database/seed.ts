@@ -28,7 +28,7 @@ async function main() {
 
   // Clean existing data
   await pool.execute("SET FOREIGN_KEY_CHECKS = 0");
-  for (const table of ["mechanic_logs", "notifications", "transactions", "wo_spare_parts", "wo_services", "work_orders", "bookings", "vehicles", "customers", "mechanics", "users", "service_types", "spare_parts"]) {
+  for (const table of ["mechanic_logs", "notifications", "transactions", "wo_spare_parts", "wo_services", "work_orders", "bookings", "vehicles", "customers", "mechanics", "users", "service_types", "spare_parts", "sequences"]) {
     await pool.execute(`DELETE FROM ${table}`);
   }
   await pool.execute("SET FOREIGN_KEY_CHECKS = 1");

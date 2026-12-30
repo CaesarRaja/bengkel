@@ -31,6 +31,7 @@ CREATE TABLE customers (
   no_telepon VARCHAR(20) NOT NULL,
   alamat TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  deleted_at TIMESTAMP NULL DEFAULT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
   UNIQUE KEY uk_customers_user (user_id)
 ) ENGINE=InnoDB;
@@ -61,6 +62,7 @@ CREATE TABLE vehicles (
   warna VARCHAR(30),
   odometer_masuk INT UNSIGNED,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  deleted_at TIMESTAMP NULL DEFAULT NULL,
   FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -215,6 +217,14 @@ CREATE TABLE mechanic_logs (
   logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (wo_id) REFERENCES work_orders(id) ON DELETE CASCADE,
   FOREIGN KEY (mechanic_id) REFERENCES mechanics(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ============================================================
+-- SEQUENCES (penomoran WO / invoice bebas bentrok)
+-- ============================================================
+CREATE TABLE sequences (
+  name VARCHAR(50) PRIMARY KEY,
+  value BIGINT UNSIGNED NOT NULL DEFAULT 0
 ) ENGINE=InnoDB;
 
 -- ============================================================

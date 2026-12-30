@@ -3,13 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import pool from "@/lib/db";
-import { signToken, hashPassword, comparePassword, getSession } from "@/lib/auth";
-import type { UserPayload } from "@/lib/auth";
+import pool, { rowOf } from "@/lib/db";
+import { signToken, hashPassword, comparePassword, type UserPayload } from "@/lib/auth";
+import { isDuplicateKeyError } from "@/lib/db-errors";
+import { requireRole, type Role } from "@/lib/session";
+import { requireEmail, requireText } from "@/lib/validation";
+import type { CountRow, UserAuthRow } from "@/lib/types";
+
+const VALID_ROLES: Role[] = ["admin", "kasir", "mekanik", "customer"];
+
+function isValidRole(role: string): role is Role {
+  return (VALID_ROLES as string[]).includes(role);
+}
 
 export async function login(_prev: unknown, formData: FormData) {
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
+  const email = String(formData.get("email") || "").trim();
+  const password = String(formData.get("password") || "");
 
   if (!email || !password) {
     return { error: "Email dan password wajib diisi" };
@@ -19,13 +28,11 @@ export async function login(_prev: unknown, formData: FormData) {
     "SELECT id, nama, email, password_hash, role, is_active FROM users WHERE email = ?",
     [email]
   );
-  const users = rows as any[];
+  const user = rowOf<UserAuthRow>(rows);
 
-  if (users.length === 0) {
+  if (!user) {
     return { error: "Email atau password salah" };
   }
-
-  const user = users[0];
 
   if (!user.is_active) {
     return { error: "Akun telah dinonaktifkan" };
@@ -67,86 +74,165 @@ export async function logout() {
 }
 
 export async function createUser(formData: FormData) {
-  const session = await getSession();
-  if (!session || session.role !== "admin") {
-    throw new Error("Unauthorized");
+  await requireRole("admin");
+
+  let nama: string;
+  let email: string;
+  const password = String(formData.get("password") || "");
+  const role = String(formData.get("role") || "");
+
+  try {
+    nama = requireText(formData.get("nama"), "Nama", 100);
+    email = requireEmail(formData.get("email"));
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Data user belum lengkap" };
   }
-
-  const nama = formData.get("nama") as string;
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-  const role = formData.get("role") as string;
-
-  if (!nama || !email || !password || !role) return;
+  if (!password || !role) return { error: "Data user belum lengkap" };
+  if (password.length < 6) return { error: "Password minimal 6 karakter" };
+  if (!isValidRole(role)) return { error: "Role tidak valid" };
 
   const id = crypto.randomUUID();
   const password_hash = await hashPassword(password);
 
+  const conn = await pool.getConnection();
   try {
-    await pool.execute(
+    await conn.beginTransaction();
+    await conn.execute(
       "INSERT INTO users (id, nama, email, password_hash, role) VALUES (?, ?, ?, ?, ?)",
       [id, nama, email, password_hash, role]
     );
 
     if (role === "customer") {
-      await pool.execute(
+      await conn.execute(
         "INSERT INTO customers (id, user_id, no_telepon, alamat) VALUES (?, ?, '', NULL)",
         [crypto.randomUUID(), id]
       );
     } else if (role === "mekanik") {
-      await pool.execute(
+      await conn.execute(
         "INSERT INTO mechanics (id, user_id) VALUES (?, ?)",
         [crypto.randomUUID(), id]
       );
     }
-  } catch (_err) {
-    // ignore duplicate
+
+    await conn.commit();
+    return { success: true as const };
+  } catch (err) {
+    await conn.rollback();
+    return {
+      error: isDuplicateKeyError(err) ? "Email sudah terdaftar" : "Gagal menambahkan user",
+    };
+  } finally {
+    conn.release();
   }
 }
 
 export async function updateUser(formData: FormData) {
-  const session = await getSession();
-  if (!session || session.role !== "admin") return;
+  await requireRole("admin");
 
-  const id = formData.get("id") as string;
-  const nama = formData.get("nama") as string;
-  const email = formData.get("email") as string;
-  const role = formData.get("role") as string;
+  const id = String(formData.get("id") || "");
+  const role = String(formData.get("role") || "");
   const isActive = formData.get("is_active") === "1";
+  const password = String(formData.get("password") || "");
 
-  if (!id || !nama || !email || !role) return;
-
-  const password = formData.get("password") as string;
-
+  let nama: string;
+  let email: string;
   try {
-    if (password) {
-      const password_hash = await hashPassword(password);
-      await pool.execute(
+    nama = requireText(formData.get("nama"), "Nama", 100);
+    email = requireEmail(formData.get("email"));
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Data user belum lengkap" };
+  }
+  if (!id || !role) return { error: "Data user belum lengkap" };
+  if (!isValidRole(role)) return { error: "Role tidak valid" };
+  if (password && password.length < 6) return { error: "Password minimal 6 karakter" };
+
+  const password_hash = password ? await hashPassword(password) : null;
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [rows] = await conn.execute(
+      "SELECT id, role FROM users WHERE id = ? FOR UPDATE",
+      [id]
+    );
+    const existing = rowOf<{ id: string; role: Role }>(rows);
+    if (!existing) {
+      await conn.rollback();
+      return { error: "User tidak ditemukan" };
+    }
+
+    if (password_hash) {
+      await conn.execute(
         "UPDATE users SET nama = ?, email = ?, password_hash = ?, role = ?, is_active = ? WHERE id = ?",
         [nama, email, password_hash, role, isActive, id]
       );
     } else {
-      await pool.execute(
+      await conn.execute(
         "UPDATE users SET nama = ?, email = ?, role = ?, is_active = ? WHERE id = ?",
         [nama, email, role, isActive, id]
       );
     }
-  } catch (_err) {
-    // ignore
+
+    // Sinkronkan record customers / mechanics sesuai role baru
+    if (role === "customer") {
+      const [cust] = await conn.execute(
+        "SELECT id, deleted_at FROM customers WHERE user_id = ? FOR UPDATE",
+        [id]
+      );
+      const customer = rowOf<{ id: string; deleted_at: string | Date | null }>(cust);
+      if (!customer) {
+        await conn.execute(
+          "INSERT INTO customers (id, user_id, no_telepon, alamat) VALUES (?, ?, '', NULL)",
+          [crypto.randomUUID(), id]
+        );
+      } else if (customer.deleted_at) {
+        await conn.execute("UPDATE customers SET deleted_at = NULL WHERE id = ?", [customer.id]);
+      }
+    } else if (role === "mekanik") {
+      const [mech] = await conn.execute(
+        "SELECT id FROM mechanics WHERE user_id = ? FOR UPDATE",
+        [id]
+      );
+      if (!rowOf<{ id: string }>(mech)) {
+        await conn.execute(
+          "INSERT INTO mechanics (id, user_id) VALUES (?, ?)",
+          [crypto.randomUUID(), id]
+        );
+      }
+    }
+
+    await conn.commit();
+    revalidatePath("/dashboard/users");
+    return { success: true as const };
+  } catch (err) {
+    await conn.rollback();
+    return {
+      error: isDuplicateKeyError(err) ? "Email sudah terdaftar" : "Gagal memperbarui user",
+    };
+  } finally {
+    conn.release();
   }
 }
 
 export async function signup(_prev: unknown, formData: FormData) {
-  const nama = formData.get("nama") as string;
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-  const no_telepon = formData.get("no_telepon") as string;
-  const alamat = formData.get("alamat") as string;
+  const password = String(formData.get("password") || "");
+  const alamat = String(formData.get("alamat") || "");
 
-  if (!nama || !email || !password || !no_telepon) {
-    return { error: "Nama, email, password, dan no telepon wajib diisi" };
+  let nama: string;
+  let email: string;
+  let no_telepon: string;
+  try {
+    nama = requireText(formData.get("nama"), "Nama", 100);
+    email = requireEmail(formData.get("email"));
+    no_telepon = requireText(formData.get("no_telepon"), "No telepon", 20);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Data pendaftaran belum lengkap" };
   }
 
+  if (!password) {
+    return { error: "Password wajib diisi" };
+  }
   if (password.length < 6) {
     return { error: "Password minimal 6 karakter" };
   }
@@ -154,37 +240,60 @@ export async function signup(_prev: unknown, formData: FormData) {
   const userId = crypto.randomUUID();
   const password_hash = await hashPassword(password);
 
+  const conn = await pool.getConnection();
   try {
-    await pool.execute(
+    await conn.beginTransaction();
+    await conn.execute(
       "INSERT INTO users (id, nama, email, password_hash, role) VALUES (?, ?, ?, ?, 'customer')",
       [userId, nama, email, password_hash]
     );
-
-    const custId = crypto.randomUUID();
-    await pool.execute(
+    await conn.execute(
       "INSERT INTO customers (id, user_id, no_telepon, alamat) VALUES (?, ?, ?, ?)",
-      [custId, userId, no_telepon, alamat || null]
+      [crypto.randomUUID(), userId, no_telepon, alamat.trim() || null]
     );
-
-    return { success: true };
-  } catch (err: any) {
-    if (err.code === "ER_DUP_ENTRY") {
+    await conn.commit();
+    return { success: true as const };
+  } catch (err) {
+    await conn.rollback();
+    if (isDuplicateKeyError(err)) {
       return { error: "Email sudah terdaftar" };
     }
     return { error: "Gagal mendaftar. Silakan coba lagi." };
+  } finally {
+    conn.release();
   }
 }
 
 export async function deleteUser(id: string) {
-  const session = await getSession();
-  if (!session || session.role !== "admin") return;
+  const session = await requireRole("admin");
+
+  if (id === session.id) {
+    redirect(`/dashboard/users?error=${encodeURIComponent("Tidak dapat menghapus akun sendiri")}`);
+  }
+
+  const [targetRows] = await pool.execute(
+    "SELECT id, role, is_active FROM users WHERE id = ?",
+    [id]
+  );
+  const target = rowOf<{ id: string; role: Role; is_active: number | boolean }>(targetRows);
+  if (!target) {
+    redirect(`/dashboard/users?error=${encodeURIComponent("User tidak ditemukan")}`);
+  }
+
+  if (target.role === "admin" && target.is_active) {
+    const [admins] = await pool.execute(
+      "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND is_active = 1"
+    );
+    if (Number(rowOf<CountRow>(admins)?.cnt ?? 0) <= 1) {
+      redirect(`/dashboard/users?error=${encodeURIComponent("Tidak dapat menghapus admin aktif terakhir")}`);
+    }
+  }
 
   try {
     await pool.execute("DELETE FROM users WHERE id = ?", [id]);
   } catch {
-    // ignore
+    redirect(`/dashboard/users?error=${encodeURIComponent("User tidak dapat dihapus karena masih memiliki data terkait")}`);
   }
   revalidatePath("/dashboard/users");
-  const { redirect } = await import("next/navigation");
   redirect("/dashboard/users?success=User berhasil dihapus");
 }
